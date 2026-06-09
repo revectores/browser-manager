@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>浏览器历史</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --surface2: #242424;
+    --border: #2e2e2e;
+    --accent: #4f8ef7;
+    --accent-dim: #1e3a6e;
+    --text: #e8e8e8;
+    --text-dim: #888;
+    --text-muted: #555;
+    --green: #4caf7d;
+    --red: #e05252;
+    --radius: 8px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  /* Layout */
+  .app { display: flex; height: 100vh; overflow: hidden; }
+
+  .sidebar {
+    width: 220px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Sidebar */
+  .sidebar-header {
+    padding: 20px 16px 12px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-nav { padding: 8px 0; }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 16px;
+    cursor: pointer;
+    color: var(--text-dim);
+    transition: background 0.1s, color 0.1s;
+    border-radius: 0;
+    user-select: none;
+  }
+
+  .nav-item:hover { background: var(--surface2); color: var(--text); }
+  .nav-item.active { background: var(--accent-dim); color: var(--accent); }
+
+  .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+  .sidebar-section {
+    padding: 6px 16px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    margin-top: 8px;
+  }
+
+  .domain-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+
+  .domain-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 16px;
+    cursor: pointer;
+    color: var(--text-dim);
+    transition: background 0.1s, color 0.1s;
+    font-size: 13px;
+  }
+
+  .domain-item:hover { background: var(--surface2); color: var(--text); }
+  .domain-item.active { color: var(--accent); }
+
+  .domain-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .domain-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-left: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Topbar */
+  .topbar {
+    padding: 12px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .search-box {
+    flex: 1;
+    min-width: 200px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 7px 12px;
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .search-box:focus { border-color: var(--accent); }
+  .search-box::placeholder { color: var(--text-muted); }
+
+  .date-input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 7px 10px;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.15s;
+    width: 130px;
+  }
+
+  .date-input:focus { border-color: var(--accent); }
+
+  .btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius);
+    padding: 7px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn:hover { opacity: 0.85; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+
+  .btn-ghost:hover { background: var(--surface2); color: var(--text); opacity: 1; }
+
+  /* Tab bar */
+  .tab-bar {
+    display: flex;
+    gap: 0;
+    padding: 0 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tab {
+    padding: 10px 16px;
+    cursor: pointer;
+    color: var(--text-dim);
+    font-size: 13px;
+    border-bottom: 2px solid transparent;
+    transition: color 0.1s, border-color 0.1s;
+    user-select: none;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* Content */
+  .content { flex: 1; overflow-y: auto; padding: 0; }
+
+  /* History list */
+  .history-list { }
+
+  .history-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .history-item:hover { background: var(--surface2); }
+
+  .favicon {
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    flex-shrink: 0;
+    margin-top: 2px;
+    background: var(--surface2);
+    object-fit: contain;
+  }
+
+  .item-body { flex: 1; min-width: 0; }
+
+  .item-title {
+    font-size: 14px;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-bottom: 2px;
+  }
+
+  .item-url {
+    font-size: 12px;
+    color: var(--accent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.8;
+  }
+
+  .item-meta {
+    display: flex;
+    gap: 12px;
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .item-time-col {
+    flex-shrink: 0;
+    text-align: right;
+    font-size: 12px;
+    color: var(--text-muted);
+    min-width: 90px;
+  }
+
+  .item-date { display: block; margin-bottom: 2px; }
+  .item-time { display: block; color: var(--text-dim); }
+
+  /* Stats */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    padding: 20px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+
+  .stat-label { font-size: 12px; color: var(--text-dim); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-value { font-size: 28px; font-weight: 600; color: var(--text); }
+
+  .chart-container {
+    padding: 0 20px 20px;
+  }
+
+  .chart-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .bar-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 100px;
+  }
+
+  .bar-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .bar {
+    width: 100%;
+    background: var(--accent);
+    border-radius: 2px 2px 0 0;
+    min-height: 2px;
+    transition: opacity 0.15s;
+    cursor: default;
+    position: relative;
+  }
+
+  .bar:hover { opacity: 0.75; }
+
+  .bar-label {
+    font-size: 9px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    width: 100%;
+    text-align: center;
+    text-overflow: clip;
+  }
+
+  /* Domain stats */
+  .domain-stats-list { padding: 20px; }
+
+  .domain-stat-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .ds-name { flex: 1; font-size: 13px; color: var(--text); cursor: pointer; }
+  .ds-name:hover { color: var(--accent); }
+  .ds-bar-wrap { width: 160px; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .ds-bar { height: 100%; background: var(--accent); border-radius: 3px; }
+  .ds-count { width: 50px; text-align: right; font-size: 12px; color: var(--text-dim); }
+
+  /* Pagination */
+  .pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .page-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: 6px;
+    padding: 5px 11px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.1s, color 0.1s;
+  }
+
+  .page-btn:hover:not(:disabled) { background: var(--border); color: var(--text); }
+  .page-btn:disabled { opacity: 0.35; cursor: default; }
+  .page-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .page-info { font-size: 13px; color: var(--text-muted); }
+
+  /* Empty / loading */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-muted);
+  }
+
+  .empty-state .icon { font-size: 40px; margin-bottom: 12px; }
+  .empty-state p { font-size: 14px; }
+
+  .loading {
+    text-align: center;
+    padding: 40px;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  /* Filter pill */
+  .filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border-radius: 20px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+
+  .filter-pill button {
+    background: none;
+    border: none;
+    color: var(--accent);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0;
+    opacity: 0.7;
+  }
+
+  .filter-pill button:hover { opacity: 1; }
+
+  .filter-row {
+    padding: 6px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    min-height: 0;
+  }
+
+  .filter-row:empty { display: none; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #444; }
+
+  .label { font-size: 12px; color: var(--text-muted); }
+
+  /* Analysis view */
+  .analysis-wrap { padding: 20px; max-width: 800px; }
+
+  .analysis-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  .analysis-body {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    line-height: 1.8;
+    font-size: 14px;
+    white-space: pre-wrap;
+  }
+
+  .analysis-body h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent);
+    margin: 20px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .analysis-body h3:first-child { margin-top: 0; }
+
+  .analysis-body ul { padding-left: 20px; margin: 6px 0; }
+  .analysis-body li { margin: 4px 0; }
+
+  .analysis-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 16px;
+    display: flex;
+    gap: 16px;
+  }
+
+  .analysis-history-list { padding: 20px; }
+
+  .history-analysis-row {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+
+  .history-analysis-row:hover { background: var(--surface2); margin: 0 -20px; padding: 12px 20px; }
+
+  .har-date { font-weight: 600; font-size: 14px; color: var(--text); margin-bottom: 4px; }
+  .har-preview { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .llm-config-note {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+  }
+
+  .llm-config-note code {
+    background: var(--bg);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-family: monospace;
+    font-size: 12px;
+    color: var(--accent);
+  }
+
+  .sync-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: var(--radius);
+    padding: 5px 11px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.1s, color 0.1s;
+    white-space: nowrap;
+  }
+  .sync-btn:hover:not(:disabled) { background: var(--border); color: var(--text); }
+  .sync-btn:disabled { opacity: 0.5; cursor: default; }
+
+  .sync-bar {
+    padding: 5px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .stat-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-header">浏览历史</div>
+    <div class="sidebar-nav">
+      <div class="nav-item active" data-view="history" onclick="switchView('history', this)">
+        <span class="nav-icon">🕐</span> 历史记录
+      </div>
+      <div class="nav-item" data-view="stats" onclick="switchView('stats', this)">
+        <span class="nav-icon">📊</span> 统计
+      </div>
+      <div class="nav-item" data-view="domains" onclick="switchView('domains', this)">
+        <span class="nav-icon">🌐</span> 域名排行
+      </div>
+      <div class="nav-item" data-view="time" onclick="switchView('time', this)">
+        <span class="nav-icon">⏱</span> 专注时长
+      </div>
+      <div class="nav-item" data-view="analyze" onclick="switchView('analyze', this)">
+        <span class="nav-icon">🤖</span> AI 分析
+      </div>
+    </div>
+    <div class="sidebar-section">常用域名</div>
+    <div class="domain-list" id="domain-list">
+      <div class="loading">加载中…</div>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div class="main">
+    <!-- Topbar -->
+    <div class="topbar" id="topbar-history">
+      <input class="search-box" id="search-input" placeholder="搜索标题或网址…" oninput="onSearchInput()">
+      <span class="label">从</span>
+      <input class="date-input" type="date" id="date-from" onchange="applyFilters()">
+      <span class="label">到</span>
+      <input class="date-input" type="date" id="date-to" onchange="applyFilters()">
+      <select class="date-input" id="transition-select" onchange="applyFilters()" style="width:auto">
+        <option value="">全部来源</option>
+        <option value="0">链接</option>
+        <option value="1">地址栏</option>
+        <option value="2">书签</option>
+        <option value="7">表单提交</option>
+        <option value="8">刷新</option>
+      </select>
+      <button class="btn btn-ghost" onclick="clearFilters()">清除</button>
+    </div>
+
+    <!-- Sync bar -->
+    <div class="sync-bar" id="sync-bar">
+      <button class="sync-btn" id="sync-btn" onclick="doSync()">同步 Chrome 历史</button>
+      <span id="sync-status"></span>
+    </div>
+
+    <!-- Filter pills -->
+    <div class="filter-row" id="filter-row"></div>
+
+    <!-- Content -->
+    <div class="content" id="content">
+      <div class="loading">加载中…</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- State ----
+const state = {
+  view: 'history',
+  search: '',
+  domain: '',
+  dateFrom: '',
+  dateTo: '',
+  transition: '',
+  page: 1,
+  perPage: 50,
+  searchTimer: null,
+};
+
+// ---- Init ----
+document.addEventListener('DOMContentLoaded', () => {
+  loadDomainSidebar();
+  loadHistory();
+  initSyncBar();
+});
+
+// ---- View switching ----
+function switchView(view, el) {
+  state.view = view;
+  document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('active'));
+  el.classList.add('active');
+
+  const topbar = document.getElementById('topbar-history');
+  topbar.style.display = view === 'history' ? '' : 'none';
+  document.getElementById('filter-row').style.display = view === 'history' ? '' : 'none';
+
+  if (view === 'history') loadHistory();
+  else if (view === 'stats') loadStats();
+  else if (view === 'domains') loadDomainStats();
+  else if (view === 'time') loadTimeRanking();
+  else if (view === 'analyze') loadAnalyzeView();
+}
+
+// ---- Search & filters ----
+function onSearchInput() {
+  clearTimeout(state.searchTimer);
+  state.searchTimer = setTimeout(() => {
+    state.search = document.getElementById('search-input').value.trim();
+    state.page = 1;
+    updateFilterPills();
+    loadHistory();
+  }, 300);
+}
+
+function applyFilters() {
+  state.dateFrom = document.getElementById('date-from').value;
+  state.dateTo = document.getElementById('date-to').value;
+  state.transition = document.getElementById('transition-select').value;
+  state.page = 1;
+  updateFilterPills();
+  loadHistory();
+}
+
+function clearFilters() {
+  state.search = '';
+  state.domain = '';
+  state.dateFrom = '';
+  state.dateTo = '';
+  state.transition = '';
+  state.page = 1;
+  document.getElementById('search-input').value = '';
+  document.getElementById('date-from').value = '';
+  document.getElementById('date-to').value = '';
+  document.getElementById('transition-select').value = '';
+  document.querySelectorAll('.domain-item').forEach(e => e.classList.remove('active'));
+  updateFilterPills();
+  loadHistory();
+}
+
+function filterByDomain(domain) {
+  state.domain = domain;
+  state.page = 1;
+  updateFilterPills();
+  switchView('history', document.querySelector('[data-view="history"]'));
+  loadHistory();
+}
+
+function updateFilterPills() {
+  const row = document.getElementById('filter-row');
+  row.innerHTML = '';
+  if (state.search) {
+    row.appendChild(pill(`搜索: ${state.search}`, () => {
+      state.search = '';
+      document.getElementById('search-input').value = '';
+      loadHistory();
+    }));
+  }
+  if (state.domain) {
+    row.appendChild(pill(`域名: ${state.domain}`, () => {
+      state.domain = '';
+      document.querySelectorAll('.domain-item').forEach(e => e.classList.remove('active'));
+      loadHistory();
+    }));
+  }
+  if (state.dateFrom) {
+    row.appendChild(pill(`从: ${state.dateFrom}`, () => {
+      state.dateFrom = '';
+      document.getElementById('date-from').value = '';
+      loadHistory();
+    }));
+  }
+  if (state.dateTo) {
+    row.appendChild(pill(`到: ${state.dateTo}`, () => {
+      state.dateTo = '';
+      document.getElementById('date-to').value = '';
+      loadHistory();
+    }));
+  }
+}
+
+function pill(text, onRemove) {
+  const el = document.createElement('div');
+  el.className = 'filter-pill';
+  el.innerHTML = `<span>${text}</span><button onclick="">×</button>`;
+  el.querySelector('button').addEventListener('click', () => {
+    onRemove();
+    updateFilterPills();
+  });
+  return el;
+}
+
+// ---- History ----
+async function loadHistory() {
+  const content = document.getElementById('content');
+  content.innerHTML = '<div class="loading">加载中…</div>';
+
+  const params = new URLSearchParams({
+    page: state.page,
+    per_page: state.perPage,
+  });
+  if (state.search) params.set('search', state.search);
+  if (state.domain) params.set('domain', state.domain);
+  if (state.dateFrom) params.set('date_from', state.dateFrom);
+  if (state.dateTo) params.set('date_to', state.dateTo);
+  if (state.transition !== '') params.set('transition', state.transition);
+
+  try {
+    const res = await fetch(`/api/history?${params}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    renderHistory(data);
+  } catch (e) {
+    content.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>${e.message}</p></div>`;
+  }
+}
+
+function renderHistory(data) {
+  const content = document.getElementById('content');
+
+  if (!data.items.length) {
+    content.innerHTML = '<div class="empty-state"><div class="icon">🔍</div><p>没有找到记录</p></div>';
+    return;
+  }
+
+  const list = document.createElement('div');
+  list.className = 'history-list';
+
+  for (const item of data.items) {
+    const dt = new Date(item.visit_time_ms);
+    const dateStr = dt.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+    const timeStr = dt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+
+    const faviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(item.domain)}&sz=32`;
+
+    const el = document.createElement('a');
+    el.className = 'history-item';
+    el.href = item.url;
+    el.target = '_blank';
+    el.rel = 'noopener noreferrer';
+    el.innerHTML = `
+      <img class="favicon" src="${faviconUrl}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="item-body">
+        <div class="item-title">${escHtml(item.title)}</div>
+        <div class="item-url">${escHtml(item.url)}</div>
+        <div class="item-meta">
+          <span>${escHtml(item.domain)}</span>
+          <span style="opacity:0.6">${item.transition_label}</span>
+          ${item.visit_count > 1 ? `<span>访问 ${item.visit_count} 次</span>` : ''}
+          ${item.typed_count > 0 ? `<span>直接输入 ${item.typed_count} 次</span>` : ''}
+          ${item.total_foreground_duration > 0
+              ? `<span title="实际前台专注时长">⏱ ${formatDuration(Math.floor(item.total_foreground_duration/1e6))}</span>`
+              : item.visit_duration_s > 0 ? `<span>${formatDuration(item.visit_duration_s)}</span>` : ''}
+          ${item.external_referrer_url ? `<span title="${escHtml(item.external_referrer_url)}">有来源页</span>` : ''}
+        </div>
+      </div>
+      <div class="item-time-col">
+        <span class="item-date">${dateStr}</span>
+        <span class="item-time">${timeStr}</span>
+      </div>
+    `;
+    list.appendChild(el);
+  }
+
+  // Pagination
+  const totalPages = Math.ceil(data.total / data.per_page);
+  const pag = document.createElement('div');
+  pag.className = 'pagination';
+  pag.innerHTML = `
+    <button class="page-btn" ${state.page <= 1 ? 'disabled' : ''} onclick="goPage(${state.page - 1})">‹ 上一页</button>
+    <span class="page-info">第 ${state.page} / ${totalPages} 页，共 ${data.total.toLocaleString()} 条</span>
+    <button class="page-btn" ${state.page >= totalPages ? 'disabled' : ''} onclick="goPage(${state.page + 1})">下一页 ›</button>
+  `;
+
+  content.innerHTML = '';
+  content.appendChild(list);
+  content.appendChild(pag);
+}
+
+function goPage(p) {
+  state.page = p;
+  loadHistory();
+  document.getElementById('content').scrollTop = 0;
+}
+
+// ---- Stats ----
+async function loadStats() {
+  const content = document.getElementById('content');
+  content.innerHTML = '<div class="loading">加载中…</div>';
+  try {
+    const res = await fetch('/api/stats');
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    renderStats(data);
+  } catch (e) {
+    content.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>${e.message}</p></div>`;
+  }
+}
+
+function renderStats(data) {
+  const content = document.getElementById('content');
+
+  const maxCount = Math.max(...data.daily_last_30.map(d => d.count), 1);
+
+  const barsHtml = data.daily_last_30.map(d => {
+    const h = Math.round((d.count / maxCount) * 100);
+    const label = d.date.slice(5); // MM-DD
+    return `
+      <div class="bar-col" title="${d.date}: ${d.count} 次">
+        <div class="bar" style="height:${h}px"></div>
+        <div class="bar-label">${label}</div>
+      </div>
+    `;
+  }).join('');
+
+  content.innerHTML = `
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">总访问次数</div>
+        <div class="stat-value">${data.total_visits.toLocaleString()}</div>
+        ${data.oldest_date ? `<div class="stat-meta">最早记录：${data.oldest_date}</div>` : ''}
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">不同网址</div>
+        <div class="stat-value">${data.total_urls.toLocaleString()}</div>
+        ${data.last_sync ? `<div class="stat-meta">上次同步：${data.last_sync}</div>` : ''}
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">搜索词记录</div>
+        <div class="stat-value">${(data.total_searches||0).toLocaleString()}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">下载记录</div>
+        <div class="stat-value">${(data.total_downloads||0).toLocaleString()}</div>
+      </div>
+    </div>
+    <div class="chart-container">
+      <div class="chart-title">近 30 天每日访问量</div>
+      <div class="bar-chart">${barsHtml}</div>
+    </div>
+    <div class="chart-container">
+      <div class="chart-title">访问来源分布</div>
+      <div class="domain-stats-list" style="padding:0">
+        ${(data.transition_dist || []).map(t => {
+          const pct = Math.round(t.count / data.total_visits * 100);
+          return `<div class="domain-stat-row">
+            <div class="ds-name" style="cursor:default">${t.label}</div>
+            <div class="ds-bar-wrap"><div class="ds-bar" style="width:${pct}%"></div></div>
+            <div class="ds-count">${t.count.toLocaleString()}</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// ---- Domain stats ----
+async function loadDomainStats() {
+  const content = document.getElementById('content');
+  content.innerHTML = '<div class="loading">加载中…</div>';
+  try {
+    const res = await fetch('/api/domains?limit=100');
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    renderDomainStats(data);
+  } catch (e) {
+    content.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>${e.message}</p></div>`;
+  }
+}
+
+function renderDomainStats(domains) {
+  const content = document.getElementById('content');
+  if (!domains.length) {
+    content.innerHTML = '<div class="empty-state"><div class="icon">🌐</div><p>暂无数据</p></div>';
+    return;
+  }
+  const maxCount = domains[0].count;
+  const rows = domains.map(d => `
+    <div class="domain-stat-row">
+      <div class="ds-name" onclick="filterByDomain('${escAttr(d.domain)}')">${escHtml(d.domain)}</div>
+      <div class="ds-bar-wrap"><div class="ds-bar" style="width:${Math.round(d.count/maxCount*100)}%"></div></div>
+      <div class="ds-count">${d.count}</div>
+    </div>
+  `).join('');
+  content.innerHTML = `<div class="domain-stats-list">${rows}</div>`;
+}
+
+// ---- Domain sidebar ----
+async function loadDomainSidebar() {
+  const list = document.getElementById('domain-list');
+  try {
+    const res = await fetch('/api/domains?limit=40');
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    list.innerHTML = '';
+    for (const d of data) {
+      const el = document.createElement('div');
+      el.className = 'domain-item';
+      el.dataset.domain = d.domain;
+      el.innerHTML = `<span class="domain-name">${escHtml(d.domain)}</span><span class="domain-count">${d.count}</span>`;
+      el.addEventListener('click', () => {
+        document.querySelectorAll('.domain-item').forEach(e => e.classList.remove('active'));
+        el.classList.add('active');
+        filterByDomain(d.domain);
+      });
+      list.appendChild(el);
+    }
+  } catch (e) {
+    list.innerHTML = `<div style="padding:12px;color:var(--text-muted);font-size:12px">${e.message}</div>`;
+  }
+}
+
+// ---- Helpers ----
+function escHtml(str) {
+  return (str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function escAttr(str) {
+  return (str || '').replace(/'/g, "\\'");
+}
+
+// ---- Time ranking ----
+let timeGroupBy = 'domain';
+
+async function loadTimeRanking() {
+  const content = document.getElementById('content');
+  content.innerHTML = '<div class="loading">加载中…</div>';
+  try {
+    const res = await fetch(`/api/time-ranking?group_by=${timeGroupBy}&limit=100`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    renderTimeRanking(data);
+  } catch (e) {
+    content.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>${e.message}</p></div>`;
+  }
+}
+
+function renderTimeRanking(data) {
+  const content = document.getElementById('content');
+
+  const totalHours = (data.total_fg_s / 3600).toFixed(1);
+  const maxDay = Math.max(...data.daily.map(d => d.total_s), 1);
+
+  const barsHtml = data.daily.map(d => {
+    const h = Math.round((d.total_s / maxDay) * 100);
+    const label = d.date.slice(5);
+    const hours = (d.total_s / 3600).toFixed(1);
+    return `<div class="bar-col" title="${d.date}: ${hours}小时">
+      <div class="bar" style="height:${h}px"></div>
+      <div class="bar-label">${label}</div>
+    </div>`;
+  }).join('');
+
+  const maxItem = data.items[0]?.total_fg_s || 1;
+  const rowsHtml = data.items.map(item => {
+    const pct = Math.round(item.total_fg_s / maxItem * 100);
+    const duration = formatDuration(item.total_fg_s);
+    const label = timeGroupBy === 'domain'
+      ? escHtml(item.key)
+      : `<span style="font-size:11px;color:var(--text-muted)">${escHtml(item.domain||'')}</span> ${escHtml(item.title||item.url)}`;
+    const clickHandler = timeGroupBy === 'domain'
+      ? `onclick="filterByDomain('${escAttr(item.key)}')" style="cursor:pointer"`
+      : `onclick="window.open('${escAttr(item.url)}','_blank')" style="cursor:pointer"`;
+    return `<div class="domain-stat-row">
+      <div class="ds-name" ${clickHandler}>${label}</div>
+      <div class="ds-bar-wrap"><div class="ds-bar" style="width:${pct}%"></div></div>
+      <div class="ds-count" style="width:70px;text-align:right" title="${item.visit_count} 次访问">${duration}</div>
+    </div>`;
+  }).join('');
+
+  content.innerHTML = `
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">总专注时长</div>
+        <div class="stat-value">${totalHours}h</div>
+        <div class="stat-meta">实际前台时长</div>
+      </div>
+      <div class="stat-card" style="display:flex;align-items:center;gap:8px;padding:12px 20px">
+        <button class="page-btn ${timeGroupBy==='domain'?'active':''}" onclick="setTimeGroup('domain')">按域名</button>
+        <button class="page-btn ${timeGroupBy==='url'?'active':''}" onclick="setTimeGroup('url')">按页面</button>
+      </div>
+    </div>
+    <div class="chart-container">
+      <div class="chart-title">近 30 天每日专注时长</div>
+      <div class="bar-chart">${barsHtml}</div>
+    </div>
+    <div class="domain-stats-list">${rowsHtml}</div>
+  `;
+}
+
+function setTimeGroup(g) {
+  timeGroupBy = g;
+  loadTimeRanking();
+}
+
+// ---- AI Analysis ----
+let analyzeDate = new Date().toISOString().slice(0, 10);
+
+async function loadAnalyzeView() {
+  const content = document.getElementById('content');
+  content.innerHTML = '<div class="loading">加载中…</div>';
+  try {
+    const res = await fetch(`/api/analyze?date=${analyzeDate}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    renderAnalyzeView(data);
+  } catch (e) {
+    content.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>${e.message}</p></div>`;
+  }
+}
+
+function renderAnalyzeView(data) {
+  const content = document.getElementById('content');
+  const hasAnalysis = !!data.analysis;
+
+  const configNote = `<div class="llm-config-note">
+    模型配置：通过环境变量设置 <code>LLM_API_KEY</code>、
+    <code>LLM_MODEL</code>（默认 gpt-4o-mini）、
+    <code>LLM_BASE_URL</code>（默认 OpenAI，支持 OpenRouter / 本地 Ollama 等兼容接口）
+  </div>`;
+
+  const analysisHtml = hasAnalysis
+    ? `<div class="analysis-body">${renderMarkdown(data.analysis)}</div>
+       <div class="analysis-meta">
+         <span>模型：${escHtml(data.model)}</span>
+         <span>生成时间：${escHtml(data.created_at)}</span>
+         ${data.cached ? '<span>（已缓存）</span>' : ''}
+       </div>`
+    : `<div class="empty-state" style="padding:30px 0">
+         <div class="icon">📊</div>
+         <p>暂无分析，点击上方按钮生成</p>
+       </div>`;
+
+  content.innerHTML = `
+    <div class="analysis-wrap">
+      ${configNote}
+      <div class="analysis-header">
+        <input class="date-input" type="date" id="analyze-date-input"
+               value="${analyzeDate}" onchange="onAnalyzeDateChange(this.value)">
+        <button class="btn" id="analyze-btn" onclick="doAnalyze(false)">
+          ${hasAnalysis ? '重新生成' : '生成今日分析'}
+        </button>
+        <button class="btn btn-ghost" onclick="loadAnalyzeHistory()">历史分析</button>
+        <span id="analyze-status" style="font-size:12px;color:var(--text-muted)"></span>
+      </div>
+      <div id="analysis-result">${analysisHtml}</div>
+    </div>
+  `;
+}
+
+function renderMarkdown(text) {
+  return text
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+    .replace(/^## (.+)$/gm, '<h3>$1</h3>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/^- (.+)$/gm, '<li>$1</li>')
+    .replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`)
+    .replace(/\n{2,}/g, '\n\n');
+}
+
+function onAnalyzeDateChange(val) {
+  analyzeDate = val;
+  loadAnalyzeView();
+}
+
+async function doAnalyze(force) {
+  const btn = document.getElementById('analyze-btn');
+  const status = document.getElementById('analyze-status');
+  btn.disabled = true;
+  btn.textContent = '分析中…';
+  status.textContent = '正在调用 LLM，请稍候…';
+  try {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({date: analyzeDate, force: true}),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    status.textContent = '';
+    const result = document.getElementById('analysis-result');
+    result.innerHTML = `
+      <div class="analysis-body">${renderMarkdown(data.analysis)}</div>
+      <div class="analysis-meta">
+        <span>模型：${escHtml(data.model)}</span>
+        <span>生成时间：${escHtml(data.created_at)}</span>
+      </div>`;
+    btn.textContent = '重新生成';
+  } catch (e) {
+    status.textContent = `错误：${e.message}`;
+    btn.textContent = '重新生成';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadAnalyzeHistory() {
+  const content = document.getElementById('content');
+  content.innerHTML = '<div class="loading">加载中…</div>';
+  try {
+    const res = await fetch('/api/analyze/history');
+    const rows = await res.json();
+    if (!rows.length) {
+      content.innerHTML = '<div class="empty-state"><div class="icon">📋</div><p>暂无历史分析</p></div>';
+      return;
+    }
+    const items = rows.map(r => `
+      <div class="history-analysis-row" onclick="viewAnalysis('${r.date}')">
+        <div class="har-date">${r.date} <span style="font-weight:400;font-size:12px;color:var(--text-muted)">${r.model}</span></div>
+        <div class="har-preview">${escHtml(r.preview.replace(/[#*\n]/g, ' '))}…</div>
+      </div>`).join('');
+    content.innerHTML = `
+      <div class="analysis-history-list">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+          <span style="font-size:13px;color:var(--text-dim)">共 ${rows.length} 条分析记录</span>
+          <button class="btn btn-ghost" onclick="loadAnalyzeView()">← 返回今日</button>
+        </div>
+        ${items}
+      </div>`;
+  } catch (e) {
+    content.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>${e.message}</p></div>`;
+  }
+}
+
+async function viewAnalysis(date) {
+  analyzeDate = date;
+  loadAnalyzeView();
+}
+
+// ---- Sync ----
+async function doSync() {
+  const btn = document.getElementById('sync-btn');
+  const status = document.getElementById('sync-status');
+  btn.disabled = true;
+  btn.textContent = '同步中…';
+  status.textContent = '';
+  try {
+    const res = await fetch('/api/sync', { method: 'POST' });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    if (data.status === 'already_running') {
+      status.textContent = '已在同步中，请稍后';
+    } else {
+      status.textContent = `导入 ${data.imported} 条新记录，共 ${data.total.toLocaleString()} 条`;
+      // 刷新当前视图
+      if (state.view === 'history') loadHistory();
+      else if (state.view === 'stats') loadStats();
+      else if (state.view === 'domains') { loadDomainStats(); loadDomainSidebar(); }
+      else if (state.view === 'time') loadTimeRanking();
+    }
+  } catch (e) {
+    status.textContent = `错误：${e.message}`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '同步 Chrome 历史';
+  }
+}
+
+// 初始化时获取上次同步时间显示在同步栏
+async function initSyncBar() {
+  try {
+    const res = await fetch('/api/stats');
+    const data = await res.json();
+    const status = document.getElementById('sync-status');
+    if (data.last_sync) status.textContent = `上次同步：${data.last_sync}`;
+  } catch {}
+}
+
+function formatDuration(secs) {
+  if (secs < 60) return `${secs}秒`;
+  if (secs < 3600) return `${Math.floor(secs/60)}分钟`;
+  return `${Math.floor(secs/3600)}小时`;
+}
+</script>
+</body>
+</html>
