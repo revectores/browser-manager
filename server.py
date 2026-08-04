@@ -409,7 +409,7 @@ def sync_from_chrome() -> dict:
             for d in cc.execute("SELECT * FROM downloads WHERE id > ? ORDER BY id", [last_dl]):
                 lc.execute("""
                     INSERT OR REPLACE INTO downloads VALUES
-                    (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, [d["id"], d["guid"], d["current_path"], d["target_path"],
                       chrome_ms(d["start_time"]), d["received_bytes"], d["total_bytes"],
                       d["state"], d["danger_type"], d["interrupt_reason"], d["hash"],
