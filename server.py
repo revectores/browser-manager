@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""浏览器历史管理器 - 完整镜像 Chrome 历史数据库"""
+"""Browser history manager - full mirror of the Chrome history database"""
 
 import os, shutil, sqlite3, tempfile, json, datetime, threading
 import urllib.request, urllib.error
@@ -29,7 +29,7 @@ TRANSITION_CORE = {
 }
 
 def chrome_ms(t):
-    """Chrome 微秒时间戳 → Unix 毫秒"""
+    """Chrome microsecond timestamp → Unix milliseconds"""
     return (t - CHROME_EPOCH_OFFSET) // 1000 if t else 0
 
 def get_con():
@@ -46,7 +46,7 @@ def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     con = get_con()
     con.executescript("""
-        -- 核心访问记录（合并 Chrome 的 urls + visits）
+        -- Core visit records (merges Chrome's urls + visits)
         CREATE TABLE IF NOT EXISTS visits (
             id                              INTEGER PRIMARY KEY AUTOINCREMENT,
             chrome_visit_id                 INTEGER NOT NULL UNIQUE,
@@ -79,7 +79,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_visit_time ON visits (visit_time_ms DESC);
         CREATE INDEX IF NOT EXISTS idx_domain     ON visits (domain);
 
-        -- 搜索词
+        -- Search terms
         CREATE TABLE IF NOT EXISTS keyword_search_terms (
             keyword_id      INTEGER NOT NULL,
             url_id          INTEGER NOT NULL,
@@ -88,7 +88,7 @@ def init_db():
             PRIMARY KEY (keyword_id, url_id)
         );
 
-        -- 访问上下文（标签页/任务/前台时长等）
+        -- Visit context (tab/task/foreground duration, etc.)
         CREATE TABLE IF NOT EXISTS context_annotations (
             chrome_visit_id           INTEGER PRIMARY KEY,
             context_annotation_flags  INTEGER NOT NULL DEFAULT 0,
@@ -104,7 +104,7 @@ def init_db():
             response_code             INTEGER NOT NULL DEFAULT 0
         );
 
-        -- 内容标注（ML 派生：分类、实体、语言等）
+        -- Content annotations (ML-derived: categories, entities, language, etc.)
         CREATE TABLE IF NOT EXISTS content_annotations (
             chrome_visit_id           INTEGER PRIMARY KEY,
             visibility_score          NUMERIC,
@@ -122,13 +122,13 @@ def init_db():
             has_url_keyed_image       INTEGER NOT NULL DEFAULT 0
         );
 
-        -- 访问来源（本地/同步/导入等）
+        -- Visit source (local/synced/imported, etc.)
         CREATE TABLE IF NOT EXISTS visit_source (
             chrome_visit_id INTEGER PRIMARY KEY,
             source          INTEGER NOT NULL
         );
 
-        -- 下载历史
+        -- Download history
         CREATE TABLE IF NOT EXISTS downloads (
             chrome_download_id     INTEGER PRIMARY KEY,
             guid                   TEXT NOT NULL,
@@ -173,7 +173,7 @@ def init_db():
             PRIMARY KEY (chrome_download_id, offset)
         );
 
-        -- 跨域访问链接追踪
+        -- Cross-origin visited-link tracking
         CREATE TABLE IF NOT EXISTS visited_links (
             chrome_visited_link_id INTEGER PRIMARY KEY,
             link_url_id            INTEGER NOT NULL,
@@ -182,7 +182,7 @@ def init_db():
             visit_count            INTEGER NOT NULL DEFAULT 0
         );
 
-        -- NTP 热门网站段落
+        -- NTP most-visited site segments
         CREATE TABLE IF NOT EXISTS segments (
             chrome_segment_id INTEGER PRIMARY KEY,
             name              TEXT,
@@ -195,7 +195,7 @@ def init_db():
             visit_count             INTEGER NOT NULL DEFAULT 0
         );
 
-        -- Chrome Journeys 聚类
+        -- Chrome Journeys clusters
         CREATE TABLE IF NOT EXISTS clusters (
             chrome_cluster_id                    INTEGER PRIMARY KEY,
             should_show_on_prominent_ui_surfaces INTEGER NOT NULL DEFAULT 0,
@@ -248,7 +248,7 @@ def init_db():
 
 
 def _migrate(con):
-    """为旧版本数据库添加缺失列，并在需要时重置同步进度"""
+    """Add missing columns to older databases and reset sync progress when needed"""
     existing = {row[1] for row in con.execute("PRAGMA table_info(visits)")}
     new_cols = [
         ("incremented_omnibox_typed_score", "INTEGER NOT NULL DEFAULT 0"),
@@ -272,7 +272,7 @@ def _migrate(con):
             added = True
     if "visit_duration_s" in existing:
         con.execute("ALTER TABLE visits DROP COLUMN visit_duration_s")
-    # 有新列 → 重置同步进度，让下次 sync 用 REPLACE 回填新字段
+    # New columns added → reset sync progress so the next sync backfills them via REPLACE
     if added:
         con.execute("INSERT OR REPLACE INTO sync_state VALUES ('last_chrome_visit_id','0')")
     con.commit()
@@ -571,7 +571,7 @@ def query_domains(search="", limit=100):
 
 
 def query_time_ranking(group_by="domain", date_from="", date_to="", limit=100):
-    """按实际前台专注时长排行（来自 context_annotations.total_foreground_duration）"""
+    """Rank by actual foreground focus time (from context_annotations.total_foreground_duration)"""
     conds = ["ca.total_foreground_duration > 0"]
     params = []
     if date_from:
@@ -617,7 +617,7 @@ def query_time_ranking(group_by="domain", date_from="", date_to="", limit=100):
             LIMIT ?
         """, params + [limit]).fetchall()
 
-    # 近30天每日专注时长（秒）
+    # Daily focus time over the last 30 days (seconds)
     cutoff_ms = int((datetime.datetime.now() - datetime.timedelta(days=30)).timestamp() * 1000)
     daily = con.execute("""
         SELECT DATE(v.visit_time_ms/1000,'unixepoch','localtime') AS day,
@@ -649,7 +649,7 @@ def query_time_ranking(group_by="domain", date_from="", date_to="", limit=100):
 
 
 def collect_today_data(date_str: str) -> dict:
-    """收集指定日期的浏览数据，用于 LLM 分析"""
+    """Collect browsing data for the given date, for LLM analysis"""
     dt  = datetime.datetime.strptime(date_str, "%Y-%m-%d")
     s   = int(dt.timestamp() * 1000)
     e   = int(dt.replace(hour=23, minute=59, second=59).timestamp() * 1000)
@@ -732,7 +732,7 @@ def call_llm(messages: list) -> str:
 
 
 def analyze_today(date_str: str, force: bool = False) -> dict:
-    """生成指定日期的浏览分析，结果写入 daily_analyses 表"""
+    """Generate browsing analysis for the given date; result is written to the daily_analyses table"""
     con = get_con()
     existing = con.execute(
         "SELECT * FROM daily_analyses WHERE date=?", [date_str]
@@ -748,7 +748,7 @@ def analyze_today(date_str: str, force: bool = False) -> dict:
     if data["total_visits"] == 0:
         raise ValueError(f"{date_str} 没有浏览记录")
 
-    # 组装自然语言数据摘要
+    # Assemble a natural-language data summary
     hrs  = data["total_fg_s"] // 3600
     mins = (data["total_fg_s"] % 3600) // 60
     time_str = f"{hrs}小时{mins}分钟" if hrs else f"{mins}分钟"
@@ -976,7 +976,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(404); self.end_headers()
 
 
-AUTO_SYNC_INTERVAL = int(os.environ.get("SYNC_INTERVAL", "1800"))  # 默认30分钟
+AUTO_SYNC_INTERVAL = int(os.environ.get("SYNC_INTERVAL", "1800"))  # default 30 minutes
 
 
 def _auto_sync_loop():

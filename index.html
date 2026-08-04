@@ -1198,7 +1198,7 @@ async function doSync() {
       status.textContent = '已在同步中，请稍后';
     } else {
       status.textContent = `导入 ${data.imported} 条新记录，共 ${data.total.toLocaleString()} 条`;
-      // 刷新当前视图
+      // refresh current view
       if (state.view === 'history') loadHistory();
       else if (state.view === 'stats') loadStats();
       else if (state.view === 'domains') { loadDomainStats(); loadDomainSidebar(); }
@@ -1212,7 +1212,7 @@ async function doSync() {
   }
 }
 
-// 初始化时获取上次同步时间显示在同步栏
+// on init, fetch the last sync time and show it in the sync bar
 async function initSyncBar() {
   try {
     const res = await fetch('/api/stats');
